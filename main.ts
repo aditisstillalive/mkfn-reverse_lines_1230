@@ -18,43 +18,34 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 const INPUT_DIR = process.env.MAKEFUN_INPUT_DIR ?? '/input';
 const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 const NEWLINE = 10; // LF (0x0A): the only byte that ends a line
-const NEWLINE_BUFFER = Buffer.allocUnsafeSlow(1);
-NEWLINE_BUFFER[0] = NEWLINE;
-
-/** The lines of `buf` as raw byte slices, split on LF only. Every other byte
- *  of a line (CR, a byte-order mark, control characters, multi-byte UTF-8)
- *  stays inside its slice exactly as it was. A trailing LF does not add an
- *  extra empty line. */
-function lineSlices(buf: Buffer): Buffer[] {
-  const lines: Buffer[] = [];
-  let start = 0;
-  for (;;) {
-    const end = buf.indexOf(NEWLINE, start);
-    if (end === -1) {
-      if (start < buf.length) lines.push(buf.subarray(start, buf.length));
-      break;
-    }
-    lines.push(buf.subarray(start, end));
-    start = end + 1;
-  }
-  return lines;
-}
 
 function reverseFile(input: string, output: string): void {
   const buf = readFileSync(input);
-  const lines = lineSlices(buf);
-  let result: Buffer;
-  if (lines.length === 0) {
-    result = Buffer.alloc(0);
-  } else {
-    const chunks: Buffer[] = [];
-    for (let i = lines.length - 1; i >= 0; i--) {
-      chunks.push(lines[i]);
-      chunks.push(NEWLINE_BUFFER);
-    }
-    result = Buffer.concat(chunks);
+  const len = buf.length;
+  // Output size: every line content plus one LF per line. Existing NLs already
+  // terminate their lines; only a file that does not end with NL needs one
+  // extra LF (for its last line). An empty input yields an empty output.
+  const endsWithNL = len > 0 && buf[len - 1] === NEWLINE;
+  const out = Buffer.allocUnsafeSlow(len + (endsWithNL ? 0 : 1));
+  let wi = 0; // write cursor into `out`
+  let end = len; // exclusive end of the not-yet-emitted prefix bytes[0..end)
+
+  while (end > 0) {
+    // Content of the last unprocessed line ends just before a trailing NL
+    // (that NL is the line's terminator, never content) or at `end`.
+    const contentEnd = buf[end - 1] === NEWLINE ? end - 1 : end;
+    // Start of the line: byte after the previous NL, or the file start.
+    const nl =
+      contentEnd === 0 ? -1 : buf.lastIndexOf(NEWLINE, contentEnd - 1);
+    const start = nl === -1 ? 0 : nl + 1;
+
+    buf.copy(out, wi, start, contentEnd);
+    wi += contentEnd - start;
+    out[wi++] = NEWLINE; // every output line ends with LF
+    end = nl === -1 ? 0 : nl + 1; // the consumed NL stays out of the next prefix
   }
-  writeFileSync(output, result);
+
+  writeFileSync(output, out.subarray(0, wi));
 }
 
 try {

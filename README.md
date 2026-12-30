@@ -29,8 +29,8 @@ The grader mounts one input file per run and byte-compares the output with
 its reference (compare mode `exact`). Locally I grade the kit's 16 public
 examples by writing them into an input directory and comparing each output
 with `examples/reference/<id>.out` — all 16 pass, including p2-largest
-(10 MB / 1,000,000 lines, about 1.3 s against a 10 s cap) and p3-empty-lines
-(1,000,000 lines, about 1.3 s against a 7 s cap).
+(10 MB / 1,000,000 lines, well under a second against a 10 s cap) and p3-empty-lines
+(1,000,000 lines, well under a second against a 7 s cap).
 
 ## Scoring
 
