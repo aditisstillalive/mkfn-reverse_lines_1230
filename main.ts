@@ -17,18 +17,42 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const INPUT_DIR = process.env.MAKEFUN_INPUT_DIR ?? '/input';
 const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-const LF = '\n';
+const NEWLINE = 10; // LF (0x0A): the only byte that ends a line
+const NEWLINE_BUFFER = Buffer.allocUnsafeSlow(1);
+NEWLINE_BUFFER[0] = NEWLINE;
+
+/** The lines of `buf` as raw byte slices, split on LF only. Every other byte
+ *  of a line (CR, a byte-order mark, control characters, multi-byte UTF-8)
+ *  stays inside its slice exactly as it was. A trailing LF does not add an
+ *  extra empty line. */
+function lineSlices(buf: Buffer): Buffer[] {
+  const lines: Buffer[] = [];
+  let start = 0;
+  for (;;) {
+    const end = buf.indexOf(NEWLINE, start);
+    if (end === -1) {
+      if (start < buf.length) lines.push(buf.subarray(start, buf.length));
+      break;
+    }
+    lines.push(buf.subarray(start, end));
+    start = end + 1;
+  }
+  return lines;
+}
 
 function reverseFile(input: string, output: string): void {
-  const bytes = readFileSync(input);
+  const buf = readFileSync(input);
+  const lines = lineSlices(buf);
   let result: Buffer;
-  if (bytes.length === 0) {
+  if (lines.length === 0) {
     result = Buffer.alloc(0);
   } else {
-    const lines = bytes.toString('utf8').split(LF);
-    if (lines[lines.length - 1] === '') lines.pop();
-    lines.reverse();
-    result = Buffer.from(lines.join(LF) + LF, 'utf8');
+    const chunks: Buffer[] = [];
+    for (let i = lines.length - 1; i >= 0; i--) {
+      chunks.push(lines[i]);
+      chunks.push(NEWLINE_BUFFER);
+    }
+    result = Buffer.concat(chunks);
   }
   writeFileSync(output, result);
 }
